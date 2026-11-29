@@ -22,7 +22,7 @@ import (
 )
 
 // Version is the application version, set via ldflags during build
-var Version = "v1.0.20"
+var Version = "v1.0.21"
 
 type Config struct {
 	Port              int           `yaml:"port"`

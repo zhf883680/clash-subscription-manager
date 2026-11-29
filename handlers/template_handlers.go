@@ -9,10 +9,8 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"clash-subscription-manager/converter"
 	"clash-subscription-manager/models"
@@ -462,7 +460,7 @@ func renderProxiesBlock(proxies []*yaml.Node) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("marshal proxies: %w", err)
 	}
-	return decodeYAMLUnicodeEscapes(string(out)), nil
+	return converter.DecodeYAMLUnicodeEscapes(string(out)), nil
 }
 
 func replaceYAMLSection(raw string, key string, block string) string {
@@ -552,7 +550,6 @@ func renderQuotedScalar(value string) string {
 }
 
 var yamlPlainSafePattern = regexp.MustCompile(`^[\p{L}\p{N}_./:@%+\-| ]+$`)
-var yamlUnicodeEscapePattern = regexp.MustCompile(`\\U[0-9A-Fa-f]{8}|\\u[0-9A-Fa-f]{4}`)
 
 func absoluteDownloadURL(r *http.Request, id string, accessToken string) string {
 	base := fmt.Sprintf("%s://%s/download/%s", requestScheme(r), r.Host, id)
@@ -686,21 +683,6 @@ func cloneYAMLNode(node *yaml.Node) *yaml.Node {
 		}
 	}
 	return &cloned
-}
-
-func decodeYAMLUnicodeEscapes(value string) string {
-	return yamlUnicodeEscapePattern.ReplaceAllStringFunc(value, func(match string) string {
-		hex := match[2:]
-		codePoint, err := strconv.ParseInt(hex, 16, 32)
-		if err != nil {
-			return match
-		}
-		r := rune(codePoint)
-		if !utf8.ValidRune(r) {
-			return match
-		}
-		return string(r)
-	})
 }
 
 func decodeTemplatePayload(r *http.Request) (templatePayload, error) {

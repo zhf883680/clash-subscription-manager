@@ -43,6 +43,68 @@ proxies:
 	}
 }
 
+func TestConvertToClashReplacesProxyServersFromHosts(t *testing.T) {
+	input := []byte(strings.TrimSpace(`
+dns:
+  use-hosts: true
+proxies:
+  - {name: HK, server: old-hk.example.com, port: 443, type: trojan, password: secret, sni: m.ctrip.com}
+  - {name: JP, server: old-jp.example.com, port: 443, type: trojan, password: secret}
+  - {name: DIRECT NODE, server: direct.example.com, port: 443, type: trojan, password: secret}
+hosts:
+  old-hk.example.com: new-hk.example.net
+  OLD-JP.EXAMPLE.COM.: [new-jp.example.net, backup.example.net]
+`))
+
+	got, summary, err := ConvertToClash(input)
+	if err != nil {
+		t.Fatalf("ConvertToClash() error = %v", err)
+	}
+	if summary.NodeCount != 3 {
+		t.Fatalf("NodeCount = %d, want 3", summary.NodeCount)
+	}
+
+	body := string(got)
+	for _, want := range []string{
+		"server: new-hk.example.net",
+		"server: new-jp.example.net",
+		"server: direct.example.com",
+		"sni: m.ctrip.com",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("converted content missing %q:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{
+		"server: old-hk.example.com",
+		"server: old-jp.example.com",
+	} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("converted content still contains %q:\n%s", unwanted, body)
+		}
+	}
+	if !strings.Contains(body, "hosts:\n    old-hk.example.com: new-hk.example.net") {
+		t.Fatalf("converted content should keep hosts mappings:\n%s", body)
+	}
+}
+
+func TestConvertToClashLeavesServersWhenHostsHaveNoMatch(t *testing.T) {
+	input := []byte(strings.TrimSpace(`
+proxies:
+  - {name: HK, server: node.example.com, port: 443, type: trojan, password: secret}
+hosts:
+  unrelated.example.com: new.example.net
+`))
+
+	got, _, err := ConvertToClash(input)
+	if err != nil {
+		t.Fatalf("ConvertToClash() error = %v", err)
+	}
+	if string(got) != string(input) {
+		t.Fatalf("converted content changed without a matching hosts entry:\n%s", got)
+	}
+}
+
 func TestConvertToClashDecodesBase64ClashYAML(t *testing.T) {
 	raw := strings.TrimSpace(`
 proxies:

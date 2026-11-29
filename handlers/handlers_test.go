@@ -504,6 +504,70 @@ func TestRefreshSubscriptionUpdatesURLHeadersAndCachedFile(t *testing.T) {
 	}
 }
 
+func TestRefreshSubscriptionAppliesClashHostsRedirects(t *testing.T) {
+	dataDir := t.TempDir()
+	cachedName := "sub-hosts.yaml"
+	cachedPath := filepath.Join(dataDir, cachedName)
+	writeHandlerTestFile(t, cachedPath, []byte("old-content"))
+
+	if err := SaveSubscriptions([]models.Subscription{
+		{
+			ID:       "sub-hosts",
+			Name:     "hosts",
+			URL:      "https://example.com/hosts",
+			Type:     "clash",
+			FilePath: cachedName,
+			FileSize: int64(len("old-content")),
+			Status:   "active",
+		},
+	}, filepath.Join(dataDir, "subscriptions.json")); err != nil {
+		t.Fatalf("SaveSubscriptions() error = %v", err)
+	}
+
+	handler := NewHandler(&Config{
+		DataDir:         dataDir,
+		MaxFileSize:     4096,
+		DownloadTimeout: 0,
+	})
+	handler.httpClient = &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     make(http.Header),
+				Body: io.NopCloser(strings.NewReader(strings.TrimSpace(`
+proxies:
+  - {name: HK, server: old-hk.aws-agent.biz, port: 443, type: trojan, password: secret, sni: m.ctrip.com}
+hosts:
+  old-hk.aws-agent.biz: new-hk.apt-agent.com
+`) + "\n")),
+			}, nil
+		}),
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/subscribe/sub-hosts/refresh", bytes.NewBufferString(`{}`))
+	req = mux.SetURLVars(req, map[string]string{"id": "sub-hosts"})
+	rec := httptest.NewRecorder()
+
+	handler.RefreshSubscriptionHandler(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	content, err := os.ReadFile(cachedPath)
+	if err != nil {
+		t.Fatalf("os.ReadFile(%q) error = %v", cachedPath, err)
+	}
+	if !strings.Contains(string(content), "server: new-hk.apt-agent.com") {
+		t.Fatalf("cached content should use hosts target server:\n%s", content)
+	}
+	if strings.Contains(string(content), "server: old-hk.aws-agent.biz") {
+		t.Fatalf("cached content should not keep redirected server:\n%s", content)
+	}
+	if !strings.Contains(string(content), "sni: m.ctrip.com") {
+		t.Fatalf("cached content should preserve sni:\n%s", content)
+	}
+}
+
 func TestRefreshSubscriptionFailurePreservesCachedFileAndRecordsError(t *testing.T) {
 	dataDir := t.TempDir()
 	cachedName := "sub-1.yaml"

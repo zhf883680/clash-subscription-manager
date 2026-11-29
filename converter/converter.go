@@ -20,7 +20,11 @@ func ConvertToClash(content []byte) ([]byte, ConversionSummary, error) {
 	}
 
 	if isClashFormat(normalized) {
-		return normalized, ConversionSummary{
+		rewritten, err := applyClashHostMappings(normalized)
+		if err != nil {
+			return nil, ConversionSummary{}, err
+		}
+		return rewritten, ConversionSummary{
 			DetectedType: string(TypeClash),
 			OutputType:   string(TypeClash),
 			NodeCount:    countClashNodes(normalized),

@@ -11,6 +11,7 @@ Great for running on a server/router to centralize multiple provider subscriptio
 **Subscriptions**
 - Two ways to add: a subscription URL, or pasted node links (`ss://` / `vmess://` / `trojan://` / `vless://` / `ssr://`) merged into one subscription
 - Auto-detects formats and converts to Clash YAML, caching the file locally
+- Applies matching Clash `hosts` redirects to proxy `server` domains during conversion
 - Per-subscription node Filter, custom request headers, and manual refresh
 - Subscriptions refresh automatically every 24 hours (plus one refresh at startup)
 
